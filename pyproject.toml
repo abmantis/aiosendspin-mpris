@@ -43,6 +43,7 @@ ignore = [
   "ANN401",
   "ARG002",   # Unused method arguments - required by MprisAdapter interface
   "BLE001",   # Catching blind exceptions - needed for MPRIS error handling
+  "CPY001",   # No per-file copyright headers
   "D203",
   "D213",
   "D417",
