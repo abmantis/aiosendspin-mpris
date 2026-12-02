@@ -14,7 +14,7 @@ classifiers = [
   "Programming Language :: Python :: 3",
 ]
 dependencies = [
-  "aiosendspin>=2.0.0",
+  "aiosendspin>=12.0.0",
   "mpris-api>=1.3.0; sys_platform == 'linux'",
 ]
 license = { text = "Apache-2.0" }

@@ -180,12 +180,17 @@ class SendspinMpris:
 
         _LOGGER.debug("Attached MPRIS listeners to SendspinClient")
 
-    def _on_metadata_update(self, payload: ServerStatePayload) -> None:
+    def _on_metadata_update(self, payload: ServerStatePayload | None) -> None:
         """Handle metadata updates from the client."""
         from aiosendspin.models.types import UndefinedField
 
+        if payload is None:
+            # Metadata role removed; clear stale metadata
+            self.set_progress(None)
+            self.set_metadata()
+            return
         metadata = payload.metadata
-        if metadata is None:
+        if isinstance(metadata, UndefinedField):
             return
 
         # Extract metadata fields
@@ -219,10 +224,16 @@ class SendspinMpris:
         if payload.playback_state is not None:
             self.set_playback_state(payload.playback_state)
 
-    def _on_controller_state(self, payload: ServerStatePayload) -> None:
+    def _on_controller_state(self, payload: ServerStatePayload | None) -> None:
         """Handle controller state updates from the client."""
+        from aiosendspin.models.types import UndefinedField
+
+        if payload is None:
+            # Controller role removed; no commands are available anymore
+            self.set_supported_commands(set())
+            return
         controller = payload.controller
-        if controller is None:
+        if isinstance(controller, UndefinedField):
             return
         self.set_supported_commands(set(controller.supported_commands))
         self.set_volume(controller.volume, muted=controller.muted)
