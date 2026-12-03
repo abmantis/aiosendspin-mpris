@@ -229,11 +229,12 @@ class SendspinMpris:
         controller = payload.controller
         if isinstance(controller, UndefinedField):
             return
-        self.set_supported_commands(set(controller.supported_commands))
-        self.set_volume(controller.volume, muted=controller.muted)
-
+        # Set before the emits below so they carry the new values
         self._state.shuffle = controller.shuffle
         self._state.repeat = controller.repeat
+
+        self.set_supported_commands(set(controller.supported_commands))
+        self.set_volume(controller.volume, muted=controller.muted)
 
     def set_metadata(
         self,
