@@ -232,6 +232,9 @@ class SendspinMpris:
         self.set_supported_commands(set(controller.supported_commands))
         self.set_volume(controller.volume, muted=controller.muted)
 
+        self._state.shuffle = controller.shuffle
+        self._state.repeat = controller.repeat
+
     def set_metadata(
         self,
         title: str | None = None,
