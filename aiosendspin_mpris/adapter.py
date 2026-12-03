@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, override
 
 from aiosendspin.models.types import MediaCommand, PlaybackStateType, RepeatMode
-from tunit.unit import Milliseconds
 
 if TYPE_CHECKING:
     from aiosendspin.client import SendspinClient
@@ -330,17 +329,18 @@ class SendspinMprisAdapterPlayer(IMprisAdapterPlayer):
     @override
     def seek(self, position: Microseconds, trackId: str | None = None) -> None:
         """Seek to position."""
-        current_track_id = "sendspin_track_current"
-
-        position_ms = Milliseconds(position / 1000)
+        current_track_id = DbusObject.fromName("sendspin_track_current").getValue()
 
         # Per MPRIS spec, discard seek request as stale if trackId
         # is provided but does not match the current track
         if trackId and trackId != current_track_id:
-            _LOGGER.debug(trackId)
+            _LOGGER.debug("Ignoring seek for stale track %s", trackId)
             return
 
-        self._dispatch_command(MediaCommand.SEEK, position_ms=int(position_ms))
+        # Per MPRIS spec, seeking back past the start of the track goes to 0
+        position_ms = max(0, int(position) // 1000)
+
+        self._dispatch_command(MediaCommand.SEEK, position_ms=position_ms)
 
     @override
     def openUri(self, uri: str) -> None:
