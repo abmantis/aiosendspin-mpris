@@ -15,8 +15,8 @@ classifiers = [
   "Programming Language :: Python :: 3",
 ]
 dependencies = [
-  "aiosendspin>=12.0.0",
-  "mpris-api>=1.3.0; sys_platform == 'linux'",
+  "aiosendspin>=12.0.0,<13",
+  "mpris-api>=1.3.0,<2; sys_platform == 'linux'",
 ]
 license = { text = "Apache-2.0" }
 readme = "README.md"
@@ -27,8 +27,8 @@ Homepage = "https://github.com/abmantis/aiosendspin-mpris"
 
 [project.optional-dependencies]
 test = [
-  "basedpyright>=1.36.0",
-  "ruff>=0.14.5",
+  "basedpyright==1.40.2",
+  "ruff==0.17.6",
 ]
 
 [tool.ruff]
