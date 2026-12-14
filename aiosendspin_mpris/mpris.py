@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import shutil
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .adapter import (
@@ -25,6 +29,13 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
+
+# File extensions for the image formats a Sendspin server may send, by their leading bytes.
+_IMAGE_SIGNATURES: tuple[tuple[bytes, str], ...] = (
+    (b"\xff\xd8\xff", "jpg"),
+    (b"\x89PNG\r\n\x1a\n", "png"),
+    (b"BM", "bmp"),
+)
 
 
 class SendspinMpris:
@@ -63,6 +74,8 @@ class SendspinMpris:
     _update_notifier: MprisUpdateNotifier | None
     _running: bool
     _listener_removers: list[Callable[[], None]]
+    _art_dir: Path | None
+    _art_serial: int
 
     def __init__(
         self, client: SendspinClient, name: str = "Sendspin", desktop_entry: str | None = None
@@ -90,6 +103,8 @@ class SendspinMpris:
         self._update_notifier = None
         self._running = False
         self._listener_removers = []
+        self._art_dir = None
+        self._art_serial = 0
 
     def start(self) -> None:
         """Start the MPRIS D-Bus service and attach listeners to the client.
@@ -141,6 +156,11 @@ class SendspinMpris:
 
     def stop(self) -> None:
         """Stop the MPRIS D-Bus service and remove client listeners."""
+        self._state.art_url = None
+        if self._art_dir is not None:
+            shutil.rmtree(self._art_dir, ignore_errors=True)
+            self._art_dir = None
+
         if not self._running:
             return
 
@@ -177,6 +197,8 @@ class SendspinMpris:
         self._listener_removers.append(
             self._client.add_controller_state_listener(self._on_controller_state)
         )
+        # Only called when the client has the ARTWORK role; channel 0 becomes mpris:artUrl
+        self._listener_removers.append(self._client.add_artwork_listener(self._on_artwork))
 
         _LOGGER.debug("Attached MPRIS listeners to SendspinClient")
 
@@ -212,6 +234,11 @@ class SendspinMpris:
             duration_ms = metadata.progress.track_duration
 
         self.set_metadata(title=title, artist=artist, album=album, duration_ms=duration_ms)
+
+    def _on_artwork(self, channel: int, payload: bytes) -> None:
+        """Handle artwork images from the client (channel 0 only)."""
+        if channel == 0:
+            self.set_artwork(payload)
 
     def _on_group_update(self, payload: GroupUpdatePayload) -> None:
         """Handle group update (playback state) from the client."""
@@ -257,6 +284,59 @@ class SendspinMpris:
             self._update_notifier.emitterPlayer.emitPropertyChangeAll()
         except Exception:
             _LOGGER.debug("Failed to emit MPRIS metadata change", exc_info=True)
+
+    def set_artwork(self, image: bytes | None) -> None:
+        """Update the album art shown by MPRIS clients.
+
+        MPRIS can only point to artwork by URL, so the image is written to a file in a
+        private temporary directory (removed on stop) and exposed as a file:// URL in
+        ``mpris:artUrl``. Each image gets a new file name, as clients cache artwork by URL.
+
+        Args:
+            image: The encoded image (JPEG, PNG or BMP), or None/empty to clear the artwork.
+
+        """
+        art_url: str | None = None
+        if image:
+            ext = next((e for sig, e in _IMAGE_SIGNATURES if image.startswith(sig)), None)
+            if ext is None:
+                _LOGGER.debug("Ignoring artwork in an unknown image format")
+                return
+            try:
+                art_url = self._store_artwork(image, ext)
+            except OSError:
+                _LOGGER.debug("Failed to store MPRIS artwork", exc_info=True)
+                return
+        elif self._art_dir is not None:
+            for old in self._art_dir.iterdir():
+                old.unlink(missing_ok=True)
+
+        self._state.art_url = art_url
+
+        if self._update_notifier is None:
+            _LOGGER.warning("MPRIS update notifier not initialized; cannot emit artwork change")
+            return
+
+        try:
+            self._update_notifier.emitterPlayer.emitPropertyChangeAll()
+        except Exception:
+            _LOGGER.debug("Failed to emit MPRIS artwork change", exc_info=True)
+
+    def _store_artwork(self, image: bytes, ext: str) -> str:
+        """Write the image under a new name, remove the previous one and return its URL."""
+        if self._art_dir is None:
+            self._art_dir = Path(
+                tempfile.mkdtemp(prefix="sendspin-mpris-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+            )
+        self._art_serial += 1
+        path = self._art_dir / f"art-{self._art_serial}.{ext}"
+        tmp = path.with_suffix(".tmp")
+        _ = tmp.write_bytes(image)
+        _ = tmp.replace(path)
+        for old in self._art_dir.iterdir():
+            if old != path:
+                old.unlink(missing_ok=True)
+        return path.as_uri()
 
     def set_playback_state(self, state: PlaybackStateType) -> None:
         """Update playback state."""

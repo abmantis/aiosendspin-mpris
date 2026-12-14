@@ -86,6 +86,7 @@ class MprisState:
     duration_ms: int | None = None
     shuffle: bool = False
     repeat: RepeatMode = RepeatMode.OFF
+    art_url: str | None = None
 
 
 class SendspinMprisAdapterRoot(IMprisAdapterRoot):
@@ -248,6 +249,7 @@ class SendspinMprisAdapterPlayer(IMprisAdapterPlayer):
             title=self._state.title or "",
             artists=[self._state.artist] if self._state.artist else None,
             album=self._state.album or "",
+            artUrl=self._state.art_url,
         )
 
     @override
