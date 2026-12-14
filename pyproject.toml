@@ -28,7 +28,7 @@ Homepage = "https://github.com/abmantis/aiosendspin-mpris"
 [project.optional-dependencies]
 test = [
   "basedpyright==1.40.2",
-  "ruff==0.17.6",
+  "ruff==0.17.7",
 ]
 
 [tool.ruff]
